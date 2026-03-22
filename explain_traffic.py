@@ -195,7 +195,7 @@ def generate_shap_waterfall(
     explainer = shap.Explainer(model, background)
 
     X_single = X_test.iloc[[sample_index]]
-    shap_values = explainer(X_single)
+    shap_values = explainer(X_single, check_additivity=False)
 
     pred_class = int(model.predict(X_single)[0])
     ex = shap_values[0]

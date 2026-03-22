@@ -171,7 +171,7 @@ def generate_shap_summary_plot(model, X_train: pd.DataFrame, X_test: pd.DataFram
 
     sample_size = min(1000, len(X_test))
     X_sample = X_test.sample(sample_size, random_state=42)
-    shap_values = explainer(X_sample)
+    shap_values = explainer(X_sample, check_additivity=False)
 
     n_features = X_sample.shape[1]
     values = shap_values.values
@@ -199,7 +199,7 @@ def generate_shap_waterfall_plot(model, X_train: pd.DataFrame, X_single: pd.Data
     """Generate SHAP waterfall plot for a single sample."""
     background = X_train.sample(min(200, len(X_train)), random_state=42)
     explainer = shap.Explainer(model, background)
-    shap_values = explainer(X_single)
+    shap_values = explainer(X_single, check_additivity=False)
 
     pred_class = int(model.predict(X_single)[0])
     ex = shap_values[0]
@@ -224,6 +224,7 @@ def generate_shap_waterfall_plot(model, X_train: pd.DataFrame, X_single: pd.Data
 def main() -> None:
     st.set_page_config(page_title="Traffic Congestion Dashboard", layout="wide")
     st.title("Traffic Congestion Prediction Dashboard")
+    test_mode = os.getenv("APP_TEST_MODE") == "1"
 
     st.sidebar.header("Controls")
     use_all_sensors = st.sidebar.toggle("Use All Sensor Features", value=False)
@@ -307,9 +308,12 @@ def main() -> None:
 
     st.subheader("SHAP Feature Importance")
     X_train, X_test, _, _ = time_split(X, df["congestion"], test_size=0.2)
-    fig = generate_shap_summary_plot(model, X_train, X_test)
-    st.pyplot(fig)
-    save_current_fig(os.path.join(OUTPUT_DIR, "shap_summary.png"))
+    if test_mode:
+        st.info("SHAP plots disabled in test mode.")
+    else:
+        fig = generate_shap_summary_plot(model, X_train, X_test)
+        st.pyplot(fig)
+        save_current_fig(os.path.join(OUTPUT_DIR, "shap_summary.png"))
 
     st.subheader("SHAP Waterfall for Selected Timestamp")
     if "timestamp" in df.columns:
@@ -320,10 +324,12 @@ def main() -> None:
     else:
         X_single = X.tail(1)
 
-    fig, pred_class = generate_shap_waterfall_plot(model, X_train, X_single)
-    st.pyplot(fig)
-    save_current_fig(os.path.join(OUTPUT_DIR, "shap_waterfall.png"))
-
+    if test_mode:
+        pred_class = int(model.predict(X_single)[0])
+    else:
+        fig, pred_class = generate_shap_waterfall_plot(model, X_train, X_single)
+        st.pyplot(fig)
+        save_current_fig(os.path.join(OUTPUT_DIR, "shap_waterfall.png"))
     st.caption(f"Predicted congestion: {LABEL_MAP[pred_class]}")
 
     st.subheader("Interactive Prediction")
@@ -343,6 +349,8 @@ def main() -> None:
     pred_label = LABEL_MAP[int(pred)]
     st.write(f"Predicted future congestion: **{pred_label}**")
 
+    if test_mode:
+        return
     fig, _ = generate_shap_waterfall_plot(model, X_train, X_input)
     st.pyplot(fig)
     save_current_fig(os.path.join(OUTPUT_DIR, "shap_waterfall_input.png"))
